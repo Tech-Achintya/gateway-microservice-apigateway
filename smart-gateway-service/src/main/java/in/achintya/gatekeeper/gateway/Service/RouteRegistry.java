@@ -3,17 +3,20 @@ package in.achintya.gatekeeper.gateway.Service;
 import in.achintya.gatekeeper.gateway.Model.CompiledRoute;
 import in.achintya.gatekeeper.gateway.DTO.GatewayRoute;
 import org.springframework.http.server.PathContainer;
+import org.springframework.stereotype.Component;
 import org.springframework.web.util.pattern.PathPattern;
 import org.springframework.web.util.pattern.PathPatternParser;
 
 import java.util.*;
 import java.util.concurrent.atomic.AtomicReference;
 
+@Component
 public class RouteRegistry {
 
     private final AtomicReference<List<CompiledRoute>> routes =
             new AtomicReference<>(Collections.emptyList());
-    private PathPatternParser parser;
+
+    private final PathPatternParser parser = new PathPatternParser();
 
     public void replaceAll(List<GatewayRoute> gatewayRoutes){
         List<CompiledRoute> compiledRoutes = new ArrayList<>();

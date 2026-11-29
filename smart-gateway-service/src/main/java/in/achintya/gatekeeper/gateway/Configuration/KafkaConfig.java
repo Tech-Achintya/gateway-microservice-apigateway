@@ -18,4 +18,11 @@ public class KafkaConfig {
 
         return TopicBuilder.name(topic).partitions(1).replicas(1).build();
     }
+    @Bean
+    public NewTopic gatewayRequestCompletedTopic() {
+        return TopicBuilder.name("gateway.request.completed.v1")
+                .partitions(1)
+                .replicas(1)
+                .build();
+    }
 }
