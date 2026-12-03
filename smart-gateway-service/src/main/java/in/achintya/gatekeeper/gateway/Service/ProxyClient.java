@@ -69,8 +69,12 @@ public class ProxyClient {
                     builder.build(), HttpResponse.BodyHandlers.ofByteArray());
 
             HttpHeaders inbound = new HttpHeaders();
-            upstream.headers().map().forEach((name, values) ->
-                    inbound.put(name, new ArrayList<>(values)));
+            upstream.headers().map().forEach((name, values) -> {
+                // HTTP/2 pseudo-headers cannot be sent as HTTP/1.1 headers.
+                if (!name.startsWith(":")) {
+                    inbound.put(name, new ArrayList<>(values));
+                }
+            });
             applyHeaderRules(route, "RESPONSE", inbound);
 
             int status = upstream.statusCode();
