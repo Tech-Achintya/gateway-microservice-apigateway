@@ -35,13 +35,22 @@ public class GatewayService {
     private static final Duration IDEMPOTENCY_RETENTION = Duration.ofHours(15);
     private final ProxyClient proxyClient;
     private final GatewayAnalyticsPublisher analyticsPublisher;
-    public GatewayService(IdempotencyService idempotencyService, RouteRegistry routeRegistry, ObjectMapper objectMapper, RateLimitService rateLimitService, ProxyClient proxyClient, GatewayAnalyticsPublisher analyticsPublisher){
+    private final ClientAddressResolver clientAddressResolver;
+
+    public GatewayService(IdempotencyService idempotencyService,
+                          RouteRegistry routeRegistry,
+                          ObjectMapper objectMapper,
+                          RateLimitService rateLimitService,
+                          ProxyClient proxyClient,
+                          GatewayAnalyticsPublisher analyticsPublisher,
+                          ClientAddressResolver clientAddressResolver) {
         this.idempotencyService = idempotencyService;
         this.routeRegistry = routeRegistry;
         this.objectMapper = objectMapper;
         this.rateLimitService = rateLimitService;
         this.proxyClient = proxyClient;
         this.analyticsPublisher = analyticsPublisher;
+        this.clientAddressResolver = clientAddressResolver;
     }
     private static void setAnalyticsOutcome(HttpServletRequest request, String outcome) {
         request.setAttribute("gateway.analytics.outcome", outcome);
@@ -57,8 +66,20 @@ public class GatewayService {
             request.setAttribute("gateway.analytics.outcome", exception.getOutcome());
             response = error(exception.getHttpStatus(), exception.getMessage(),
                     correlationId, null);
+        } catch (RuntimeException exception) {
+            request.setAttribute("gateway.analytics.outcome", "GATEWAY_INTERNAL_ERROR");
+            response = error(HttpStatus.INTERNAL_SERVER_ERROR,
+                    "Gateway internal error", correlationId, null);
         }
 
+        publishAnalytics(request, correlationId, response, started);
+        return response;
+    }
+
+    private void publishAnalytics(HttpServletRequest request,
+                                  String correlationId,
+                                  ResponseEntity<byte[]> response,
+                                  long started) {
         int status = response.getStatusCode().value();
         GatewayRoute route = (GatewayRoute) request.getAttribute("gateway.analytics.route");
         String outcome = (String) request.getAttribute("gateway.analytics.outcome");
@@ -69,7 +90,7 @@ public class GatewayService {
                 case 405 -> "METHOD_NOT_ALLOWED";
                 case 413 -> "REQUEST_TOO_LARGE";
                 case 429 -> "RATE_LIMITED";
-                default -> "GATEWAY_RESPONSE";
+                default -> status >= 500 ? "GATEWAY_ERROR" : "GATEWAY_RESPONSE";
             };
         }
 
@@ -79,13 +100,15 @@ public class GatewayService {
                 route == null ? null : route.getOrganizationId(),
                 route == null ? null : route.getRouteId(),
                 request.getMethod(),
+                request.getRequestURI(),
+                request.getServerName(),
+                request.getHeader(HttpHeaders.USER_AGENT),
+                clientAddressResolver.resolve(request),
                 status,
                 outcome,
                 TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started),
                 Instant.now()
         ));
-
-        return response;
     }
     private ResponseEntity<byte[]> handleRequest(
             HttpServletRequest request, String coorelationId) {

@@ -24,7 +24,7 @@ public class GatewayAnalyticsPublisher {
     private final KafkaTemplate<String, String> kafka;
     private final ObjectMapper mapper;
     private final ThreadPoolExecutor worker = new ThreadPoolExecutor(
-            1, 1, 0, TimeUnit.SECONDS, new ArrayBlockingQueue<>(256),
+            1, 1, 0, TimeUnit.SECONDS, new ArrayBlockingQueue<>(10_000),
             task -> new Thread(task, "gateway-analytics"),
             new ThreadPoolExecutor.AbortPolicy());
 
@@ -68,6 +68,10 @@ public class GatewayAnalyticsPublisher {
             Long organizationId,
             String routeId,
             String method,
+            String path,
+            String host,
+            String userAgent,
+            String ipAddress,
             int status,
             String outcome,
             long durationMs,
